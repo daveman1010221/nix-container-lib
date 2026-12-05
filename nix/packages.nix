@@ -136,9 +136,11 @@ in
     util-linux
     zlib
     zstd
+    # The default profile without its offline docs (rust-docs, ~700 MiB): minimal plus clippy and rustfmt, which the
+    # default profile adds.
     (lib.meta.hiPrio (
-      pkgs.rust-bin.nightly.latest.default.override {
-        extensions = [ "rust-src" "rust-analyzer" ];
+      pkgs.rust-bin.nightly.latest.minimal.override {
+        extensions = [ "rust-src" "rust-analyzer" "clippy" "rustfmt" ];
         targets    = [ "wasm32-unknown-unknown" ];
       }
     ))
