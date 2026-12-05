@@ -34,11 +34,11 @@
 #                           by start.sh. Sources the two system init files.
 #                           Kept minimal so user overrides are easy.
 #
-# Plugin sourcing order matters:
-#   1. grc (generic colouriser) — must come before bobthefish or it gets overridden
+# Plugin sourcing order:
+#   1. grc's wrappers (made at build time) and grc.wrap
 #   2. bass (bash compat)
-#   3. bobthefish — must load ALL its functions before any color/theme overrides
-#   4. Color/theme settings — applied after bobthefish loads its defaults
+#   3. atuin and starship, their init code made at build time; Starship draws the whole prompt
+#   4. Color settings
 #
 # The LD_LIBRARY_PATH export that previously appeared at the end of
 # interactiveShellInit is NOT here. It belongs in entrypoint.nix's
@@ -69,13 +69,63 @@ let
   # Convenience bindings for the plugins we have specific sourcing knowledge of
   fisheyGrc  = pkgs.fishPlugins.grc;
   bass       = pkgs.fishPlugins.bass;
-  bobthefish = pkgs.fishPlugins.bobthefish;
 
   # Tool store paths — used in the init file for direct invocation
   starshipBin = "${pkgs.starship}/bin/starship";
   atuinBin    = "${pkgs.atuin}/bin/atuin";
   editorBin   = "${devEnv}/bin/nvim";
   fishShellBin = "${pkgs.fish}/bin/fish";
+
+  # ---------------------------------------------------------------------------
+  # Shell code that is the same at every start, made once at build time rather than by every new fish (measured on a
+  # workstation's fish, 2026-12-05: these were most of its start-up; shell-nu.nix does the same for nushell).
+  # ---------------------------------------------------------------------------
+  # Atuin's and Starship's init code, and direnv's hook, each naming its own store path. Atuin's `-k up` binding is
+  # rewritten for fish 4.1, which rejects it.
+  fishToolInits = pkgs.runCommand "fish-tool-inits" { } ''
+    export HOME=$(mktemp -d)
+    mkdir -p $out
+    ${atuinBin} init fish | sed 's/bind -M insert -k up/bind -M insert up/' > $out/atuin.fish
+    PATH=${pkgs.starship}/bin ${starshipBin} init fish --print-full-init > $out/starship.fish
+    ${pkgs.direnv}/bin/direnv hook fish > $out/direnv.fish
+  '';
+
+  # grc's wrappers, as its plugin makes them at every start, for the commands this image has: the plugin's list, kept to
+  # those in the environment (it asks `type -q` of each at start instead, and so also wraps fish's builtin `ulimit`,
+  # which grc cannot run).
+  grcWrappers = pkgs.runCommand "grc-wrappers.fish" { } ''
+    touch $out
+    if [ -x ${devEnv}/bin/grc ]; then
+      while read -r executable; do
+        if [ -n "$executable" ] && [ -e "${devEnv}/bin/$executable" ]; then
+          printf 'function %s --wraps=%s\n    grc.wrap %s $argv\nend\n' \
+            "$executable" "$executable" "$executable" >> $out
+        fi
+      done < ${fisheyGrc}/share/fish/vendor_conf.d/executables
+    fi
+  '';
+
+  # Starship's settings: the modules that cost time on every prompt and show nothing in a container are off, and a module
+  # that hangs gives way rather than the prompt. What the prompt shows is unchanged.
+  starshipConfig = pkgs.writeTextFile {
+    name        = "starship.toml";
+    destination = "/etc/starship.toml";
+    text = ''
+      command_timeout = 200
+
+      [docker_context]
+      disabled = true
+
+      [git_status]
+      ignore_submodules = true
+
+      [netns]
+      disabled = true
+
+      [pulumi]
+      disabled = true
+    '';
+  };
 
   # ldLibraryPath for interactive shells — kept here because it's shell-config
   # adjacent, but note: this is a StartTime concern. It's set in interactiveShellInit
@@ -119,29 +169,18 @@ let
         # Used for updatedb PRUNEPATHS
         set -gx PRUNEPATHS /dev /proc /sys /media /mnt /lost+found /nix /sys /tmp
 
-        # Plugin sourcing order is load-order sensitive. Do not reorder.
-        # GRC must come before bobthefish.
-        source ${fisheyGrc}/share/fish/vendor_conf.d/grc.fish
+        # grc's wrappers, made at build time for the commands this image has (grcWrappers above).
+        source ${grcWrappers}
         source ${fisheyGrc}/share/fish/vendor_functions.d/grc.wrap.fish
 
         # Bass: bash function compatibility in fish
         source ${bass}/share/fish/vendor_functions.d/bass.fish
 
-        # Bobthefish: must load ALL functions before any color/theme overrides
-        source ${bobthefish}/share/fish/vendor_functions.d/__bobthefish_glyphs.fish
-        source ${bobthefish}/share/fish/vendor_functions.d/fish_mode_prompt.fish
-        source ${bobthefish}/share/fish/vendor_functions.d/fish_right_prompt.fish
-        source ${bobthefish}/share/fish/vendor_functions.d/__bobthefish_colors.fish
-        source ${bobthefish}/share/fish/vendor_functions.d/fish_title.fish
-        source ${bobthefish}/share/fish/vendor_functions.d/__bobthefish_display_colors.fish
-        source ${bobthefish}/share/fish/vendor_functions.d/fish_prompt.fish
-        source ${bobthefish}/share/fish/vendor_functions.d/bobthefish_display_colors.fish
-
-        # Atuin: shell history
-        ${atuinBin} init fish | source
-
-        # Starship: prompt (loads after bobthefish; they coexist via bobthefish right prompt)
-        source (${starshipBin} init fish --print-full-init | psub)
+        # Atuin (history) and Starship (the prompt), their init code made at build time (fishToolInits above). Starship
+        # draws the whole prompt, so no prompt theme is loaded beneath it.
+        set -gx STARSHIP_CONFIG /etc/starship.toml
+        source ${fishToolInits}/atuin.fish
+        source ${fishToolInits}/starship.fish
 
         # ---------------------------------------------------------------------------
         # Color palette: ${shellCfg.colorScheme}
@@ -180,18 +219,6 @@ let
         set -g fish_pager_color_description $comment
 
         # ---------------------------------------------------------------------------
-        # Bobthefish theme settings
-        # ---------------------------------------------------------------------------
-        # Requires a Nerd Font patched for powerline glyphs.
-        # Recommended: 'UbuntuMono Nerd Font 13'
-        set -gx theme_nerd_fonts         yes
-        set -gx theme_color_scheme       ${shellCfg.colorScheme}
-        set -gx theme_display_vi         yes
-        set -gx theme_display_sudo_user  yes
-        set -gx theme_show_exit_status   yes
-        set -gx theme_display_jobs_verbose yes
-
-        # ---------------------------------------------------------------------------
         # Key bindings
         # ---------------------------------------------------------------------------
         ${if shellCfg.viBindings
@@ -220,7 +247,11 @@ let
 
         set -gx EDITOR ${editorBin}
         set -gx SHELL  ${fishShellBin}
-        set -gx TERM   xterm-256color
+        # Inside tmux, TERM is tmux's to set: a program told it talks to another terminal there sends that terminal's codes
+        # through tmux, which draws them wrong (italics as reversed boxes, the mouse wheel as raw text).
+        if not set -q TMUX
+            set -gx TERM xterm-256color
+        end
 
         set -gx BAT_THEME gruvbox-dark
 
@@ -251,16 +282,20 @@ let
         # user-specific path, but we want the system-wide completions available
         # without regenerating them on first run.
         # ---------------------------------------------------------------------------
+        # /etc's, just before the first entry that names generated_completions (or last, when none does), the rest kept in
+        # order: a loop, not two regexes over the joined list, which were a measurable part of start-up.
         begin
-          set -l prev (string join0 $fish_complete_path | \
-              string match --regex "^.*?(?=\x00[^\x00]*generated_completions.*)" | \
-              string split0 | string match -er ".")
-
-          set -l post (string join0 $fish_complete_path | \
-              string match --regex "[^\x00]*generated_completions.*" | \
-              string split0 | string match -er ".")
-
-          set fish_complete_path $prev "/etc/fish/generated_completions" $post
+          set -l completions
+          set -l placed 0
+          for path in $fish_complete_path
+            if test $placed = 0; and string match -q '*generated_completions*' -- $path
+              set -a completions /etc/fish/generated_completions
+              set placed 1
+            end
+            set -a completions $path
+          end
+          test $placed = 0; and set -a completions /etc/fish/generated_completions
+          set fish_complete_path $completions
         end
 
         # Prevent fish from generating completions on first run by ensuring
@@ -277,8 +312,8 @@ let
             set -eU PATH
         end
 
-        # Direnv hook — must come after PATH is settled
-        direnv hook fish | source
+        # Direnv hook — must come after PATH is settled; made at build time (fishToolInits above)
+        source ${fishToolInits}/direnv.fish
 
         # Auto-cd to /workspace on container entry if not already there
         if test (pwd) != "/workspace"
@@ -445,4 +480,4 @@ let
 
 in
   # Return a list of derivations for container.nix to include in shellFiles
-  [ interactiveShellInitFile shellInitFile fishConfig vendorFuncs fishConfD ]
+  [ interactiveShellInitFile shellInitFile fishConfig vendorFuncs fishConfD starshipConfig ]
