@@ -26,6 +26,7 @@
       logs = u:
         u.Disabled;
       name = "marker";
+      onBackoffLimit = null;
       onFailure = u:
         u.Restart;
       onSuccess = u:
@@ -47,6 +48,8 @@
       logs = u:
         u.Enabled;
       name = "ticker";
+      onBackoffLimit = u:
+        u.Restart;
       onFailure = u:
         u.Restart;
       onSuccess = u:
@@ -68,6 +71,7 @@
       logs = u:
         u.Enabled;
       name = "env-probe";
+      onBackoffLimit = null;
       onFailure = u:
         u.Restart;
       onSuccess = u:

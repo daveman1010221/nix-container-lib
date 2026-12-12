@@ -228,6 +228,16 @@ let Startup = { session : Session, boot : List BootStep, launch : Launch }
 let ServiceExit =
       < Restart | Ignore | Shutdown | SuccessShutdown | FailureShutdown >
 
+let OnBackoffLimit =
+      < Error
+      -- ^ Give the service up once its restart delay has reached the limit:
+      --   it stays down until `vigil services start` (vigild's default).
+      | Restart
+      -- ^ Go on restarting it at the limit for as long as it fails, as Pebble
+      --   does: a fault that time clears is recovered from on its own. Needs a
+      --   vigild with `on-backoff-limit` (vigil-rs-nix carries it).
+      >
+
 let ServiceLogs =
       < Enabled
       -- ^ Kept in vigild's log buffer and printed to its stdout.
@@ -260,6 +270,9 @@ let Service =
       , onFailure : ServiceExit
       , killDelay : Optional Text
       -- ^ How long a stop waits before SIGKILL, e.g. "10s" (vigild: 5s).
+      , onBackoffLimit : Optional OnBackoffLimit
+      -- ^ What a failing service's restarts do at vigild's backoff limit (30s):
+      --   None leaves vigild's default, giving it up.
       , logs : ServiceLogs
       , type : ServiceType
       , runTimeout : Optional Text
@@ -335,6 +348,7 @@ in  { Mode
     , Launch
     , Startup
     , ServiceExit
+    , OnBackoffLimit
     , ServiceLogs
     , ServiceType
     , Service

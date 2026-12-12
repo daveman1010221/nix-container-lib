@@ -597,6 +597,7 @@ let
     # Written only when set, so a layer that uses none of them is one vigil-rs 3 reads as before.
     // lib.optionalAttrs (s.type != "simple") { inherit (s) type; }
     // lib.optionalAttrs (s.runTimeout != null) { run-timeout = s.runTimeout; }
+    // lib.optionalAttrs (s.onBackoffLimit != null) { on-backoff-limit = s.onBackoffLimit; }
     // lib.optionalAttrs (s.environment != {}) { inherit (s) environment; }
     // lib.optionalAttrs s.passEnv { pass-env = true; }
     // lib.optionalAttrs (s.passEnvGlob != []) { pass-env-glob = s.passEnvGlob; }

@@ -41,6 +41,7 @@ in  Lib.defaults.systemContainer
                 , command = "/bin/sleep 100000"
                 , after = [ "marker" ]
                 , killDelay = Some "2s"
+                , onBackoffLimit = Some Lib.OnBackoffLimit.Restart
                 }
           , Lib.defaults.defaultOneshot
             //  { name = "env-probe"
