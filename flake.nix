@@ -84,6 +84,12 @@
           configNixPath = ./smoke-test-rootless.nix;
         }).image;
 
+        checks.nixDbReproducible = (import ./nix/container.nix {
+          inherit system pkgs;
+          inputs      = { inherit uutils-micro vigil-rs; };
+          configNixPath = ./smoke-test.nix;
+        }).nixDbReproducible;
+
         devShells.default = pkgs.mkShell {
           name = "nix-container-lib-dev";
 

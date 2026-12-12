@@ -181,12 +181,33 @@ let
     rootPaths = allContents ++ identity.baseInfo;
   };
 
+  # The image's Nix database, the closure registered in it, made under `root` the same on every build: --load-db
+  # registers each path at the time it runs, so each is given the time the store gives every file (1, as its mtime);
+  # VACUUM lays the file out from its rows alone; and the WAL and its shared-memory index are left empty, as a first
+  # connection makes them, not as this build's left them. The entrypoint copies and chmods all six files.
+  loadNixDb = root: ''
+    mkdir -p ${root}/nix/var/nix/db
+    NIX_REMOTE=local?root=${root} ${pkgs.nix}/bin/nix-store --load-db < ${closureInfo}/registration
+    ${pkgs.sqlite}/bin/sqlite3 ${root}/nix/var/nix/db/db.sqlite \
+      'UPDATE ValidPaths SET registrationTime = 1; VACUUM;'
+    : > ${root}/nix/var/nix/db/db.sqlite-wal
+    : > ${root}/nix/var/nix/db/db.sqlite-shm
+  '';
+
   nixDbRegistration =
     if !nixInfra.withNix then null
-    else pkgs.runCommand "nix-db-registration" {} ''
-      mkdir -p $out/nix/var/nix/db
-      export NIX_REMOTE=local?root=$out
-      ${pkgs.nix}/bin/nix-store --load-db < ${closureInfo}/registration
+    else pkgs.runCommand "nix-db-registration" {} (loadNixDb "$out");
+
+  # The database made twice, a second apart, must be the same bytes: an image that carries it is reproducible only if it
+  # is.
+  nixDbReproducible =
+    if !nixInfra.withNix then null
+    else pkgs.runCommand "nix-db-reproducible" {} ''
+      ${loadNixDb "$TMPDIR/first"}
+      sleep 1
+      ${loadNixDb "$TMPDIR/second"}
+      diff -r $TMPDIR/first $TMPDIR/second
+      touch $out
     '';
 
   gcRoots =
@@ -328,5 +349,5 @@ let
 in
   {
     inherit image devShell;
-    inherit cfg devEnv closureInfo;
+    inherit cfg devEnv closureInfo nixDbReproducible;
   }
