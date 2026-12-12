@@ -66,6 +66,7 @@ in
   , Launch          = T.Launch
   , Startup         = T.Startup
   , ServiceExit     = T.ServiceExit
+  , OnBackoffLimit  = T.OnBackoffLimit
   , ServiceLogs     = T.ServiceLogs
   , ServiceType     = T.ServiceType
   , Service         = T.Service

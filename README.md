@@ -223,7 +223,7 @@ services =
   ]
 ```
 
-A service starts once those it is `after` are running. `onSuccess`/`onFailure` are `Restart`, `Ignore`, `Shutdown`, `SuccessShutdown` or `FailureShutdown`; `logs` is `Enabled` (vigild's buffer and its stdout), `Disabled` (the buffer only: `vigil logs`) or `Passthrough`. `smoke-test-system.dhall` is a complete `System` container.
+A service starts once those it is `after` are running. `onSuccess`/`onFailure` are `Restart`, `Ignore`, `Shutdown`, `SuccessShutdown` or `FailureShutdown`; `logs` is `Enabled` (vigild's buffer and its stdout), `Disabled` (the buffer only: `vigil logs`) or `Passthrough`. `onBackoffLimit` is what a failing service's restarts do once their delay reaches vigild's backoff limit: `None` keeps vigild's default, giving it up; `Some Restart` keeps restarting it at the limit, as Pebble does (needs a vigild with `on-backoff-limit`, which vigil-rs-nix carries). `smoke-test-system.dhall` is a complete `System` container.
 
 A job that has to finish before others start is a `Oneshot` (vigil-rs 4): it is done once it exits with 0, and the services `after` it start then. `defaults.defaultOneshot` is one that runs again when it fails; `runTimeout` stops one that hangs:
 

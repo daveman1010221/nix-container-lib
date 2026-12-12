@@ -186,6 +186,7 @@ let defaultService
       , onSuccess = T.ServiceExit.Restart
       , onFailure = T.ServiceExit.Restart
       , killDelay = None Text
+      , onBackoffLimit = None T.OnBackoffLimit
       , logs = T.ServiceLogs.Enabled
       , type = T.ServiceType.Simple
       , runTimeout = None Text

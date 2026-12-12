@@ -390,6 +390,9 @@ let
     logs         = s.logs { Enabled = "enabled"; Disabled = "disabled"; Passthrough = "passthrough"; };
     type         = (s.type or (u: u.Simple)) { Simple = "simple"; Oneshot = "oneshot"; };
     runTimeout   = s.runTimeout or null;
+    onBackoffLimit =
+      let v = s.onBackoffLimit or null;
+      in if v == null then null else v { Error = "error"; Restart = "restart"; };
     environment  = builtins.listToAttrs
       (map (e: { name = e.mapKey; value = e.mapValue; }) (s.environment or []));
     passEnv      = s.passEnv or false;
