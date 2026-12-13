@@ -398,6 +398,7 @@ let
     passEnv      = s.passEnv or false;
     passEnvGlob  = s.passEnvGlob or [];
     passEnvRegex = s.passEnvRegex or [];
+    user         = s.user or null;
   };
 
   resolvedServices = map resolveService (cfg.services or []);
@@ -453,9 +454,16 @@ let
         resolvedServices;
       timeoutNotOneshot = lib.findFirst (s: s.runTimeout != null && s.type != "oneshot") null resolvedServices;
       restartingOneshot = lib.findFirst (s: s.type == "oneshot" && s.onSuccess == "restart") null resolvedServices;
+      users = builtins.filter (u: u != null) (map (s: s.user) resolvedServices);
+      rootUser = lib.findFirst (u: u.uid == 0 || u.gid == 0 || u.name == "root") null users;
+      clashingUser = lib.findFirst (u: lib.any (v: v.name == u.name && v != u) users) null users;
     in
       if mode == "minimal" && resolvedServices != []
       then throw "from-dhall: ContainerConfig '${cfg.name}': mode = Minimal has no vigild to run services"
+      else if rootUser != null
+      then throw "from-dhall: ContainerConfig '${cfg.name}': a service's user '${rootUser.name}' is root (uid or gid 0); leave user unset to run as vigild does"
+      else if clashingUser != null
+      then throw "from-dhall: ContainerConfig '${cfg.name}': services name the user '${clashingUser.name}' with different ids"
       else if dup != null
       then throw "from-dhall: ContainerConfig '${cfg.name}': two services are named '${dup}'"
       else if unknownAfter != []

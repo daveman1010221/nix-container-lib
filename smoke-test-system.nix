@@ -38,6 +38,7 @@
       summary = "a one-shot: leaves /run/marker";
       type = u:
         u.Oneshot;
+      user = null;
     }
     {
       after = [ "marker" ];
@@ -61,6 +62,7 @@
       summary = "a daemon, started once marker is done";
       type = u:
         u.Simple;
+      user = { gid = 970; name = "ticker"; uid = 970; };
     }
     {
       after = [];
@@ -83,6 +85,7 @@
       summary = "prints the environment it gets";
       type = u:
         u.Oneshot;
+      user = null;
     }
   ];
   shell = null;

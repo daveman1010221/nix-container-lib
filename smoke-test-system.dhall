@@ -11,8 +11,9 @@
 -- What to see: /run/booted (the boot script ran), /init.scope holding every
 -- process, `vigil services list` with marker done (a one-shot that
 -- succeeded) and ticker active, `vigil logs env-probe` with PROBE_FROM_RUN and
--- PROBE_SET but not SECRET_FROM_RUN (with vigil-rs 4), and a stop that takes
--- well under a second.
+-- PROBE_SET but not SECRET_FROM_RUN (with vigil-rs 4), ticker's sleep run as
+-- the user ticker (`ps -o user,args`), and a stop that takes well under a
+-- second.
 
 let Lib = ./dhall/prelude.dhall
 
@@ -42,6 +43,7 @@ in  Lib.defaults.systemContainer
                 , after = [ "marker" ]
                 , killDelay = Some "2s"
                 , onBackoffLimit = Some Lib.OnBackoffLimit.Restart
+                , user = Some { name = "ticker", uid = 970, gid = 970 }
                 }
           , Lib.defaults.defaultOneshot
             //  { name = "env-probe"

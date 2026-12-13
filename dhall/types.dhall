@@ -255,6 +255,12 @@ let ServiceType =
       --   the services ordered after it start then. vigil-rs 4 or later.
       >
 
+let ServiceUser =
+      { name : Text, uid : Natural, gid : Natural }
+      -- ^ A user a service runs as, made at build: in /etc/passwd and
+      --   /etc/group, with no login (home /var/empty, shell nologin), so that
+      --   `ls -l` and `stat` name the files it owns. Never root.
+
 let Service =
       { name : Text
       , summary : Text
@@ -289,6 +295,9 @@ let Service =
       --   characters, e.g. [ "NODE_*", "KUBECONFIG" ].
       , passEnvRegex : List Text
       -- ^ The same, by regular expression, e.g. [ "(?i)(https?|no)_proxy" ].
+      , user : Optional ServiceUser
+      -- ^ Run as this user and its group, not vigild's own (root). Services
+      --   naming the same user name the same ids.
       }
 
 let ContainerConfig =
@@ -351,5 +360,6 @@ in  { Mode
     , OnBackoffLimit
     , ServiceLogs
     , ServiceType
+    , ServiceUser
     , Service
     }

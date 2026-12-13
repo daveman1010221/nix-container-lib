@@ -71,10 +71,20 @@ let
     "${session.user.name}:x:${toString session.user.gid}:\ntty:x:5:${session.user.name}\n";
   rootlessGshadow = lib.optionalString rootless "${session.user.name}:!::\ntty:!::${session.user.name}\n";
 
-  passwdText    = "root:x:0:0::/root:${rootShell}\n" + rootlessPasswd;
-  shadowText    = "root:!x:::::::\n" + rootlessShadow;
-  groupText     = "root:x:0:\n" + rootlessGroup;
-  gshadowText   = "root:x::\n" + rootlessGshadow;
+  # The users services run as (types.dhall, ServiceUser), each once, so files they own are named by `ls -l`. No login: the
+  # shell is a plain path, not a store path, so it pulls nothing into the image.
+  serviceUsers = lib.unique (builtins.filter (u: u != null) (map (s: s.user or null) (cfg.services or [])));
+  servicePasswd  = lib.concatMapStrings (u:
+    "${u.name}:x:${toString u.uid}:${toString u.gid}:${u.name} service:/var/empty:/sbin/nologin\n") serviceUsers;
+  serviceShadow  = lib.concatMapStrings (u: "${u.name}:!x:::::::\n") serviceUsers;
+  serviceGroup   = lib.concatMapStrings (u: "${u.name}:x:${toString u.gid}:\n")
+    (lib.unique (map (u: { inherit (u) name gid; }) serviceUsers));
+  serviceGshadow = lib.concatMapStrings (u: "${u.name}:!::\n")
+    (lib.unique (map (u: { inherit (u) name gid; }) serviceUsers));
+  passwdText    = "root:x:0:0::/root:${rootShell}\n" + rootlessPasswd + servicePasswd;
+  shadowText    = "root:!x:::::::\n" + rootlessShadow + serviceShadow;
+  groupText     = "root:x:0:\n" + rootlessGroup + serviceGroup;
+  gshadowText   = "root:x::\n" + rootlessGshadow + serviceGshadow;
 
   # ---------------------------------------------------------------------------
   # Registered shells

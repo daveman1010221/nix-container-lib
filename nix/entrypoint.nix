@@ -601,7 +601,9 @@ let
     // lib.optionalAttrs (s.environment != {}) { inherit (s) environment; }
     // lib.optionalAttrs s.passEnv { pass-env = true; }
     // lib.optionalAttrs (s.passEnvGlob != []) { pass-env-glob = s.passEnvGlob; }
-    // lib.optionalAttrs (s.passEnvRegex != []) { pass-env-regex = s.passEnvRegex; };
+    // lib.optionalAttrs (s.passEnvRegex != []) { pass-env-regex = s.passEnvRegex; }
+    # By id: the user is in the image's /etc/passwd (identity.nix), but vigild need not look it up to start the service.
+    // lib.optionalAttrs (s.user != null) { user-id = s.user.uid; group-id = s.user.gid; };
   }) cfg.services);
 
   vigilLayer = builtins.toJSON {

@@ -194,6 +194,7 @@ let defaultService
       , passEnv = False
       , passEnvGlob = [] : List Text
       , passEnvRegex = [] : List Text
+      , user = None T.ServiceUser
       }
 
 -- ---------------------------------------------------------------------------

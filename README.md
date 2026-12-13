@@ -257,6 +257,17 @@ Lib.defaults.defaultService //
 
 `passEnv = True` passes all of them, as vigil-rs 3 did for every service. The agent supervisor of `InfraAgent` and `AIAgent` gets the variables `agentPassEnvGlob` names, `[ "*" ]` (all) by default. vigil-rs 3 ignores these fields.
 
+**User.** A service runs as vigild does, as root, unless it names a `user`: it then runs as that user and group, with no supplementary groups. The user is made at build, in `/etc/passwd` and `/etc/group` with no login, so `ls -l` and `stat` name what it owns; it is never root, and services naming one name share its ids:
+
+```dhall
+Lib.defaults.defaultService //
+  { name = "etcd", summary = "etcd", command = "/bin/etcd-run"
+  , user = Some { name = "etcd", uid = 970, gid = 970 }
+  }
+```
+
+What it must own (its data, its keys) is given to it before it starts, by a boot step or whatever writes them.
+
 **Control.** vigil-rs 4 lets only root and vigild's own user control it over its socket. A session user that is neither (the `CREATE_USER` of a `Dev` container, logged in over SSH) gets an identity with `admin` access in the layer `003-session-identity.yaml`, so `vigil services` and `vigil logs` work for it as before.
 
 ---
