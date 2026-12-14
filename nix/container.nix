@@ -12,6 +12,8 @@
 #   system           — e.g. "x86_64-linux"
 #   inputs           — consuming flake's inputs (for PackageRef resolution)
 #   configNixPath    — path to the pre-rendered Nix file (from dhall-to-nix)
+#   config           — instead of configNixPath, the configuration itself, as importing that file gives it: for a flake
+#                      that builds on another's configuration (adds a service to it, say) without a file of its own
 #   extraDerivations — optional list of additional derivations to add to the
 #                      image's bin environment (e.g. a custom entrypoint binary)
 #   extraCommands    — optional shell run in the image root at assembly (dockerTools
@@ -60,7 +62,8 @@
 { pkgs
 , system
 , inputs
-, configNixPath
+, configNixPath ? null
+, config ? null
 , extraDerivations ? []
 , extraCommands ? ""
 , extraConfig ? {}
@@ -74,7 +77,10 @@ let
   # ---------------------------------------------------------------------------
   # Import and translate config
   # ---------------------------------------------------------------------------
-  rawCfg = import configNixPath;
+  rawCfg =
+    if config != null then config
+    else if configNixPath != null then import configNixPath
+    else throw "mkContainer: configNixPath or config";
   cfg    = import ./from-dhall.nix { inherit pkgs inputs; cfg = rawCfg; };
 
   isMinimal = cfg.mode == "minimal";
