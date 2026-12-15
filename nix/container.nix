@@ -303,46 +303,75 @@ let
   # ---------------------------------------------------------------------------
   # OCI image assembly
   # ---------------------------------------------------------------------------
+  # What the image's root holds: its contents, linked in from the store, and the files rootCommands writes there.
+  rootContents =
+    allContents
+    ++ lib.optionals nixInfra.withNix [
+         nixDbRegistration
+         gcRoots
+       ];
+
+  rootCommands = ''
+    mkdir -p etc
+    install -m 644 ${identity.etcPasswd}/etc/passwd       etc/passwd
+    install -m 644 ${identity.etcGroup}/etc/group         etc/group
+    install -m 644 ${identity.etcShells}/etc/shells       etc/shells
+    install -m 644 ${identity.etcOsRelease}/etc/os-release etc/os-release
+    install -m 644 ${identity.etcIana}/etc/protocols      etc/protocols
+    install -m 644 ${identity.etcIana}/etc/services       etc/services
+    install -m 640 ${identity.etcShadow}/etc/shadow       etc/shadow
+    install -m 640 ${identity.etcGshadow}/etc/gshadow     etc/gshadow
+  '' + extraCommands;
+
+  # The image's settings: its command, user, working directory, environment, volumes and labels.
+  ociConfig = lib.recursiveUpdate {
+    Cmd        = containerCmd;
+    User       = containerUser;
+    WorkingDir = "/workspace";
+    Env        = if isMinimal then minimalBuildEnv else standardBuildEnv;
+    Volumes    = {};
+    Labels     = {
+      "org.opencontainers.image.title"   = cfg.name;
+      "org.opencontainers.image.created" = "1970-01-01T00:00:00Z";
+      "org.opencontainers.image.vendor"  = "nix-container-lib";
+      "org.opencontainers.image.sbom"    = "/_manifest/spdx.json";
+    };
+  } extraConfig;
+
   image = pkgs.dockerTools.buildLayeredImage {
     name      = if imageName != null then imageName else cfg.name;
     inherit tag;
     maxLayers = if isMinimal then 10 else 20;
-
-    contents =
-      allContents
-      ++ lib.optionals nixInfra.withNix [
-           nixDbRegistration
-           gcRoots
-         ];
-
-    extraCommands = ''
-      mkdir -p etc
-      install -m 644 ${identity.etcPasswd}/etc/passwd       etc/passwd
-      install -m 644 ${identity.etcGroup}/etc/group         etc/group
-      install -m 644 ${identity.etcShells}/etc/shells       etc/shells
-      install -m 644 ${identity.etcOsRelease}/etc/os-release etc/os-release
-      install -m 644 ${identity.etcIana}/etc/protocols      etc/protocols
-      install -m 644 ${identity.etcIana}/etc/services       etc/services
-      install -m 640 ${identity.etcShadow}/etc/shadow       etc/shadow
-      install -m 640 ${identity.etcGshadow}/etc/gshadow     etc/gshadow
-    '' + extraCommands;
-
+    contents = rootContents;
+    extraCommands = rootCommands;
     fakeRootCommands = rootlessHome;
-
-    config = lib.recursiveUpdate {
-      Cmd        = containerCmd;
-      User       = containerUser;
-      WorkingDir = "/workspace";
-      Env        = if isMinimal then minimalBuildEnv else standardBuildEnv;
-      Volumes    = {};
-      Labels     = {
-        "org.opencontainers.image.title"   = cfg.name;
-        "org.opencontainers.image.created" = "1970-01-01T00:00:00Z";
-        "org.opencontainers.image.vendor"  = "nix-container-lib";
-        "org.opencontainers.image.sbom"    = "/_manifest/spdx.json";
-      };
-    } extraConfig;
+    config = ociConfig;
   };
+
+  # The same root as a directory, for a runtime that runs a container from one (podman's --rootfs) on a machine whose
+  # own store holds the closure: the image's top level, links into the store and the files rootCommands writes, laid
+  # out as the image's top layer is (dockerTools makes that layer the same way, a symlinkJoin of the contents with the
+  # commands run in it), and no copy of the store, which the runtime mounts in, read-only, from the machine's. So what
+  # the container runs is read from the machine's store, as it is checked there, and never copied out of it. Its
+  # settings are `rootfsConfig`, what an image carries in its config. A rootless session's home is owned by its user,
+  # which a directory in the store cannot be: such a container has no rootfs.
+  rootfs =
+    if rootless then null
+    else pkgs.symlinkJoin {
+      name = "${cfg.name}-rootfs";
+      paths = rootContents;
+      # What a runtime makes in a root it can write, made here for one it cannot: the mount points of /dev, /proc and
+      # /sys, /etc/mtab (podman refuses a root without it: "creating /etc/mtab symlink: read-only file system"), and
+      # the file podman binds at /run/.containerenv, which crun looks for in the root itself.
+      postBuild = ''
+        cd $out
+        ${rootCommands}
+        mkdir -p dev proc sys run
+        [ -e etc/mtab ] || ln -s ../proc/self/mounts etc/mtab
+        [ -e run/.containerenv ] || : > run/.containerenv
+      '';
+    };
+  rootfsConfig = pkgs.writeText "${cfg.name}-rootfs.json" (builtins.toJSON ociConfig);
 
   # ---------------------------------------------------------------------------
   # Host-side dev shell (non-minimal)
@@ -354,6 +383,6 @@ let
 
 in
   {
-    inherit image devShell;
+    inherit image rootfs rootfsConfig devShell;
     inherit cfg devEnv closureInfo nixDbReproducible;
   }
